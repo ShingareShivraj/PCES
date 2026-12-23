@@ -32,258 +32,295 @@ class _AddVisitScreenState extends State<AddVisitScreen> {
         widget.VisitId,
         complaintId: widget.complaintId,
       ),
-      builder: (context, model, child) => Scaffold(
-        appBar: AppBar(
-          titleSpacing: 0,
-          title: Row(
-            children: [
-              const Icon(Icons.location_on_outlined),
-              const SizedBox(width: 8),
-              Text(
-                  model.isVisitInCompleted
-                      ? "Resume Visit"
-                      : "Create Visit",
-                style: const TextStyle(fontSize: 18),
-              ),
-            ],
-          ),
-        ),
-        body: fullScreenLoader(
-          context: context,
-          loader: model.isBusy,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
+      builder: (context, model, child) => PopScope(
+        canPop: !model.isBusy,
+        child: Scaffold(
+          appBar: AppBar(
+            titleSpacing: 0,
+            title: Row(
               children: [
-                // ================= VISIT TYPE =================
-                _sectionCard(
-                  icon: Icons.group,
-                  title: "Visit Type",
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      CustomDropdownButton2(
-                        value: model.visitType,
-                        items: const [
-                          "Customer",
-                          "Lead",
-                          "Complaint",
-                        ],
-                        hintText: "Select Visit Type",
-                        labelText: "Visit Type *",
-                        onChanged: model.setVisitType,
-                      ),
-                      if (model.visitType == null)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 6),
-                          child: Text(
-                            "Visit Type is required",
-                            style: TextStyle(color: Colors.red, fontSize: 12),
-                          ),
-                        ),
-                    ],
-                  ),
+                const Icon(Icons.location_on_outlined),
+                const SizedBox(width: 8),
+                Text(
+                  model.isVisitOutCompleted
+                      ? "Completed Visit"
+                      : model.isVisitInCompleted
+                          ? "Resume Visit"
+                          : "Create Visit",
+                  style: const TextStyle(fontSize: 18),
                 ),
-
-                const SizedBox(height: 16),
-
-                // ================= PARTY =================
-                if (model.visitType != null)
-                  _sectionCard(
-                    icon: Icons.person_outline,
-                    title: "${model.visitType} Details",
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        CustomDropdownButton2(
-                          value: model.selectedParty,
-                          items: model.filteredParties,
-                          hintText: "Select ${model.visitType}",
-                          labelText: "${model.visitType} *",
-                          onChanged: model.setParty,
-                        ),
-                        if (model.selectedParty == null)
-                          const Padding(
-                            padding: EdgeInsets.only(top: 6),
-                            child: Text(
-                              "Please select party",
-                              style: TextStyle(color: Colors.red, fontSize: 12),
-                            ),
-                          ),
-
-
-                        if (model.isComplaintVisit &&
-                            model.selectedPartyDetails != null) ...[
-                          const SizedBox(height: 12),
-                          _complaintDetails(
-                            model.selectedPartyDetails!,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-
-                const SizedBox(height: 16),
-
-                // ================= DATE & TIME =================
-                if (model.selectedParty != null)
-                  _sectionCard(
-                    icon: Icons.access_time,
-                    title: "Current Time",
-                    child: Text(
-                      model.formatTime(),
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-
-                const SizedBox(height: 16),
-
-                // ================= MAP =================
-                if (model.currentLatLng != null)
-                  _sectionCard(
-                    icon: Icons.map_outlined,
-                    title: "Location",
-                    child: _mapPreview(model.currentLatLng!),
-                  ),
-
-                const SizedBox(height: 20),
-
-                // ================= CHECK IN =================
-                if (!model.isVisitInCompleted)
-                  CTextButton(
-                    text: "Start Visit",
-                    buttonColor: Colors.green,
-                    onPressed: () {
-                      if (model.visitType == null ||
-                          model.selectedParty == null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text("Please select Visit Type and Party"),
-                            backgroundColor: Colors.red,
-                          ),
-                        );
-                        return;
-                      }
-                      model.saveVisitStep(true, context);
-                    },
-                  ),
-
-                // ================= AFTER CHECK IN =================
-                if (model.isVisitInCompleted) ...[
-                  const SizedBox(height: 16),
-                  _sectionCard(
-                    icon: Icons.description_outlined,
-                    title: "Visit Description",
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        CustomSmallTextFormField(
-                          lineLength: 3,
-                          controller: model.descriptionController,
-                          labelText: "Description *",
-                          hintText: "Enter Description",
-                          onChanged: model.setDescription,
-                        ),
-                        if (model.descriptionController.text.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.only(top: 6),
-                            child: Text(
-                              "Description is required",
-                              style: TextStyle(color: Colors.red, fontSize: 12),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-
-                  if (model.isComplaintVisit) ...[
-                    const SizedBox(height: 16),
-                    _sectionCard(
-                      icon: Icons.rule_folder_outlined,
-                      title: "Complaint Status",
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          CustomDropdownButton2(
-                            value: AddVisitViewModel
-                                .complaintStatusOptions
-                                .contains(
-                              model.selectedComplaintStatus,
-                            )
-                                ? model.selectedComplaintStatus
-                                : null,
-                            items: AddVisitViewModel
-                                .complaintStatusOptions,
-                            hintText: "Select Complaint Status",
-                            labelText: "Complaint Status *",
-                            onChanged: model.setComplaintStatus,
-                          ),
-                          if (model.selectedComplaintStatus == null)
-                            const Padding(
-                              padding: EdgeInsets.only(top: 6),
-                              child: Text(
-                                "Complaint status is required",
-                                style: TextStyle(
-                                  color: Colors.red,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-
-                  const SizedBox(height: 20),
-
-                  CTextButton(
-                    text: "End Visit",
-                    buttonColor: Colors.redAccent,
-                    onPressed: () {
-                      FocusScope.of(context).unfocus();
-
-                      if (model.descriptionController.text
-                          .trim()
-                          .isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              "Please enter visit description",
-                            ),
-                            backgroundColor: Colors.red,
-                          ),
-                        );
-                        return;
-                      }
-
-                      if (model.isComplaintVisit &&
-                          (model.selectedComplaintStatus == null ||
-                              !AddVisitViewModel
-                                  .complaintStatusOptions
-                                  .contains(
-                                model.selectedComplaintStatus,
-                              ))) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              "Please select complaint status",
-                            ),
-                            backgroundColor: Colors.red,
-                          ),
-                        );
-                        return;
-                      }
-
-                      model.saveVisitStep(false, context);
-                    },
-                  ),
-                ],
               ],
             ),
           ),
+          body: model.loadError != null && !model.isBusy
+              ? Center(
+                  child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(model.loadError!),
+                    TextButton(
+                      onPressed: () => model.initialise(context, widget.VisitId,
+                          complaintId: widget.complaintId),
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ))
+              : fullScreenLoader(
+                  context: context,
+                  loader: model.isBusy,
+                  child: AbsorbPointer(
+                    absorbing: model.isBusy,
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        children: [
+                          // ================= VISIT TYPE =================
+                          _sectionCard(
+                            icon: Icons.group,
+                            title: "Visit Type",
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (model.referenceLocked ||
+                                    model.isVisitInCompleted)
+                                  Text(model.visitType ?? '')
+                                else
+                                  CustomDropdownButton2(
+                                    value: model.visitType,
+                                    items: const [
+                                      "Customer",
+                                      "Lead",
+                                      "Complaint",
+                                    ],
+                                    hintText: "Select Visit Type",
+                                    labelText: "Visit Type *",
+                                    onChanged: model.setVisitType,
+                                  ),
+                                if (model.visitType == null)
+                                  const Padding(
+                                    padding: EdgeInsets.only(top: 6),
+                                    child: Text(
+                                      "Visit Type is required",
+                                      style: TextStyle(
+                                          color: Colors.red, fontSize: 12),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+
+                          const SizedBox(height: 16),
+
+                          // ================= PARTY =================
+                          if (model.visitType != null)
+                            _sectionCard(
+                              icon: Icons.person_outline,
+                              title: "${model.visitType} Details",
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (model.referenceLocked ||
+                                      model.isVisitInCompleted)
+                                    ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      title: Text(model.selectedParty ?? ''),
+                                      subtitle: model.isComplaintVisit &&
+                                              model.visitData.visitorsName !=
+                                                  null
+                                          ? Text(model.visitData.visitorsName!)
+                                          : null,
+                                    )
+                                  else
+                                    CustomDropdownButton2(
+                                      value: model.selectedParty,
+                                      items: model.filteredParties,
+                                      hintText: "Select ${model.visitType}",
+                                      labelText: "${model.visitType} *",
+                                      onChanged: model.setParty,
+                                    ),
+                                  if (model.selectedParty == null)
+                                    const Padding(
+                                      padding: EdgeInsets.only(top: 6),
+                                      child: Text(
+                                        "Please select party",
+                                        style: TextStyle(
+                                            color: Colors.red, fontSize: 12),
+                                      ),
+                                    ),
+                                  if (model.isComplaintVisit &&
+                                      model.selectedPartyDetails != null) ...[
+                                    const SizedBox(height: 12),
+                                    _complaintDetails(
+                                      model.selectedPartyDetails!,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+
+                          const SizedBox(height: 16),
+
+                          // ================= DATE & TIME =================
+                          if (model.selectedParty != null)
+                            _sectionCard(
+                              icon: Icons.access_time,
+                              title: "Current Time",
+                              child: Text(
+                                model.formatTime(),
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+
+                          const SizedBox(height: 16),
+
+                          // ================= MAP =================
+                          if (model.currentLatLng != null)
+                            _sectionCard(
+                              icon: Icons.map_outlined,
+                              title: "Location",
+                              child: _mapPreview(model.currentLatLng!),
+                            ),
+
+                          const SizedBox(height: 20),
+
+                          // ================= CHECK IN =================
+                          if (!model.isVisitInCompleted)
+                            CTextButton(
+                              text: "Start Visit",
+                              buttonColor: Colors.green,
+                              onPressed: () {
+                                if (model.visitType == null ||
+                                    model.selectedParty == null) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                          "Please select Visit Type and Party"),
+                                      backgroundColor: Colors.red,
+                                    ),
+                                  );
+                                  return;
+                                }
+                                model.saveVisitStep(true, context);
+                              },
+                            ),
+
+                          // ================= AFTER CHECK IN =================
+                          if (model.isVisitInCompleted &&
+                              !model.isVisitOutCompleted) ...[
+                            const SizedBox(height: 16),
+                            _sectionCard(
+                              icon: Icons.description_outlined,
+                              title: "Visit Description",
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  CustomSmallTextFormField(
+                                    lineLength: 3,
+                                    controller: model.descriptionController,
+                                    labelText: "Description *",
+                                    hintText: "Enter Description",
+                                    onChanged: model.setDescription,
+                                  ),
+                                  if (model.descriptionController.text.isEmpty)
+                                    const Padding(
+                                      padding: EdgeInsets.only(top: 6),
+                                      child: Text(
+                                        "Description is required",
+                                        style: TextStyle(
+                                            color: Colors.red, fontSize: 12),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            if (model.isComplaintVisit) ...[
+                              const SizedBox(height: 16),
+                              _sectionCard(
+                                icon: Icons.rule_folder_outlined,
+                                title: "Complaint Status",
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    CustomDropdownButton2(
+                                      value: AddVisitViewModel
+                                              .complaintStatusOptions
+                                              .contains(
+                                        model.selectedComplaintStatus,
+                                      )
+                                          ? model.selectedComplaintStatus
+                                          : null,
+                                      items: AddVisitViewModel
+                                          .complaintStatusOptions,
+                                      hintText: "Select Complaint Status",
+                                      labelText: "Complaint Status *",
+                                      onChanged: model.setComplaintStatus,
+                                    ),
+                                    if (model.selectedComplaintStatus == null)
+                                      const Padding(
+                                        padding: EdgeInsets.only(top: 6),
+                                        child: Text(
+                                          "Complaint status is required",
+                                          style: TextStyle(
+                                            color: Colors.red,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 20),
+                            CTextButton(
+                              text: "Complete Visit",
+                              buttonColor: Colors.redAccent,
+                              onPressed: () {
+                                FocusScope.of(context).unfocus();
+
+                                if (model.descriptionController.text
+                                    .trim()
+                                    .isEmpty) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        "Please enter visit description",
+                                      ),
+                                      backgroundColor: Colors.red,
+                                    ),
+                                  );
+                                  return;
+                                }
+
+                                if (model.isComplaintVisit &&
+                                    (model.selectedComplaintStatus == null ||
+                                        !AddVisitViewModel
+                                            .complaintStatusOptions
+                                            .contains(
+                                          model.selectedComplaintStatus,
+                                        ))) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        "Please select complaint status",
+                                      ),
+                                      backgroundColor: Colors.red,
+                                    ),
+                                  );
+                                  return;
+                                }
+
+                                model.saveVisitStep(false, context);
+                              },
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
         ),
       ),
     );
@@ -291,14 +328,13 @@ class _AddVisitScreenState extends State<AddVisitScreen> {
 
   Widget _complaintDetails(PartyDetails complaint) {
     Widget detailRow(
-        IconData icon,
-        String label,
-        String? value,
-        ) {
+      IconData icon,
+      String label,
+      String? value,
+    ) {
       final cleanValue = value?.trim();
 
-      if (cleanValue == null ||
-          cleanValue.isEmpty) {
+      if (cleanValue == null || cleanValue.isEmpty) {
         return const SizedBox.shrink();
       }
 

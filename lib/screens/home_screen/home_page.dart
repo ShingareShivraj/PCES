@@ -1175,6 +1175,11 @@ class _QuickActionGridState extends State<QuickActionGrid>
           "icon": Iconsax.shopping_cart,
           "route": Routes.listQuotationScreen
         },
+      {
+        "label": "Complaint",
+        "icon": Icons.assignment_outlined,
+        "route": Routes.complaintListScreen,
+      },
       // NORMAL SALES ORDER
       if (widget.model.isFormAvailableForDocType("Mobile Sales Order"))
         {

@@ -28,6 +28,7 @@ import 'package:geolocation/screens/self_orders/items/add_self_order_screen.dart
 import 'package:geolocation/screens/self_orders/list_sales_order/list_self_order_screen.dart';
 import 'package:geolocation/screens/splash_screen/splash_screen.dart';
 import 'package:geolocation/screens/visit_screens/add_visit/add_visit_view.dart';
+import 'package:geolocation/screens/visit_screens/complaints/complaint_list_screen.dart';
 import 'package:geolocation/screens/visit_screens/update_visit/update_visit_view.dart';
 import 'package:geolocation/screens/visit_screens/visit_List/visit_list_screen.dart';
 import 'package:stacked/stacked_annotations.dart';
@@ -70,6 +71,7 @@ import 'screens/retailer_registration/add_retailer/add_retailer_screen.dart';
     MaterialRoute(page: AddCustomer),
     MaterialRoute(page: UpdateCustomer),
     MaterialRoute(page: VisitScreen),
+    MaterialRoute(page: ComplaintListScreen),
     MaterialRoute(page: AddVisitScreen),
     MaterialRoute(page: UpdateVisitScreen),
     MaterialRoute(page: RetailerFormView),
@@ -77,7 +79,6 @@ import 'screens/retailer_registration/add_retailer/add_retailer_screen.dart';
     MaterialRoute(page: DeliveryNoteScreen),
     MaterialRoute(page: ListSelfOrderScreen),
     MaterialRoute(page: CreateSelfOrderScreen)
-
 
     // DetailedFarmerScreen
   ],

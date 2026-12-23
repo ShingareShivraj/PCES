@@ -24,6 +24,8 @@ class AddVisitModel {
   String? user;
   String? status;
   String? complaintStatus;
+  String? commissioningReportId;
+  Map<String, dynamic>? complaint;
 
   AddVisitModel({
     this.name,
@@ -67,18 +69,22 @@ class AddVisitModel {
     duration = toDouble(json['duration']);
     attachmentUrl = json['attachment_url'];
     description = json['description'];
-    visitInLatitude = json['visit_in_latitude'];
+    visitInLatitude = json['visit_in_latitude']?.toString();
     visitInAddress = json['visit_in_address'];
-    visitInLongitude = json['visit_in_longitude'];
+    visitInLongitude = json['visit_in_longitude']?.toString();
     visitInTime = json['visit_in_time'];
-    visitOutLongitude = json['visit_out_longitude'];
-    visitOutLatitude = json['visit_out_latitude'];
+    visitOutLongitude = json['visit_out_longitude']?.toString();
+    visitOutLatitude = json['visit_out_latitude']?.toString();
     visitOutAddress = json['visit_out_address'];
     visitOutTime = json['visit_out_time'];
     employee = json['employee'];
     user = json['user'];
     status = json['status'];
     complaintStatus = json['complaint_status'];
+    final complaintData = json['complaint'];
+    if (complaintData is Map) {
+      complaint = Map<String, dynamic>.from(complaintData);
+    }
   }
 
   Map<String, dynamic> toJson() {
@@ -109,11 +115,13 @@ class AddVisitModel {
     data['user'] = user;
     data['status'] = status;
 
-    if (complaintStatus != null &&
-        complaintStatus!.trim().isNotEmpty) {
+    if (complaintStatus != null && complaintStatus!.trim().isNotEmpty) {
       data['complaint_status'] = complaintStatus!.trim();
     }
 
+    if (commissioningReportId != null) {
+      data['commissioning_report_id'] = commissioningReportId;
+    }
     return data;
   }
 }

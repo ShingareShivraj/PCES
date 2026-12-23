@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -14,6 +13,9 @@ import 'package:path_provider/path_provider.dart';
 import '../../../services/add_visit_services.dart';
 import 'package:provider/provider.dart';
 import '../../../app_state.dart';
+import '../../../services/complaint_services.dart';
+import 'commissioning_report_view.dart';
+
 class AddVisitViewModel extends BaseViewModel {
   // ================= STATE =================
   int currentStep = 0;
@@ -27,6 +29,10 @@ class AddVisitViewModel extends BaseViewModel {
   String? visitType;
   String? selectedParty;
   String? activeVisitId;
+  String? loadError;
+  bool referenceLocked = false;
+  final _complaints = ComplaintServices();
+  final _visits = AddVisitServices();
 
   PartyDetails? selectedPartyDetails;
 
@@ -39,8 +45,7 @@ class AddVisitViewModel extends BaseViewModel {
 
   bool get isComplaintVisit => visitType == "Complaint";
 
-  String? get selectedComplaintStatus =>
-      visitData.complaintStatus;
+  String? get selectedComplaintStatus => visitData.complaintStatus;
 
   bool isEdit = false;
   bool isVisitInCompleted = false;
@@ -55,16 +60,13 @@ class AddVisitViewModel extends BaseViewModel {
   bool uploading = false;
   double uploadProgress = 0.0;
 
-
-
   //================== GEO LOCATION TAGS - ADDED BY SHIV==============
 
   Future<File> addLocationLabel(
-      File imageFile,
-      double lat,
-      double lng,
-      ) async {
-
+    File imageFile,
+    double lat,
+    double lng,
+  ) async {
     final bytes = await imageFile.readAsBytes();
     img.Image? image = img.decodeImage(bytes);
 
@@ -80,8 +82,7 @@ class AddVisitViewModel extends BaseViewModel {
     String state = place.administrativeArea ?? "";
 
     String address = "$village, $taluka, $state";
-    String label =
-        "$address\n"
+    String label = "$address\n"
         "${time.day}-${time.month}-${time.year} ${time.hour}:${time.minute}";
 
     img.drawString(
@@ -103,76 +104,63 @@ class AddVisitViewModel extends BaseViewModel {
     return newFile;
   }
 
-
   // ================= INITIALIZATION =================
   Future<void> initialise(
-      BuildContext context,
-      String visitId, {
-        String? complaintId,
-      }) async {
+    BuildContext context,
+    String visitId, {
+    String? complaintId,
+  }) async {
     setBusy(true);
+    loadError = null;
+    referenceLocked = visitId.isNotEmpty || complaintId?.isNotEmpty == true;
     try {
-      allParties = await AddVisitServices().fetchCustomer();
-
       if (visitId.isEmpty && complaintId != null && complaintId.isNotEmpty) {
-        setVisitType('Complaint');
-
-        final complaint = _findPartyById(complaintId, 'Complaint');
-        if (complaint == null) {
-          if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('This complaint is no longer available to start.'),
-              ),
-            );
+        final record = await _complaints.complaint(complaintId);
+        visitId = record['active_visit']?.toString() ?? '';
+        if (visitId.isEmpty) {
+          if (!['Assigned', 'In Progress'].contains(record['status'])) {
+            throw const FormatException(
+                'This Complaint is no longer eligible for a Visit.');
           }
+          final complaint = PartyDetails.fromComplaint(record);
+          visitType = 'Complaint';
+          selectedParty = complaint.party;
+          selectedPartyDetails = complaint;
+          visitData
+            ..visitor = complaint.party
+            ..visitorsName = complaint.partyName
+            ..visitTo = 'Complaint';
           return;
         }
+      }
 
-        // Use the complaint ID in the dropdown so two complaints
-        // for the same customer can be selected independently.
-        selectedParty = complaint.party;
-        selectedPartyDetails = complaint;
-
-        visitData
-          ..visitor = complaint.party
-          ..visitorsName = complaint.partyName
-          ..visitTo = 'Complaint'
-          ..complaintStatus = null;
-
+      if (visitId.isEmpty) {
+        allParties = await _visits.fetchCustomer();
         return;
       }
 
-      if (visitId.isNotEmpty) {
-
-        isEdit = true;
-
-        visitData =
-            await AddVisitServices().getVisit(visitId)
-                ?? AddVisitModel();
-
-        activeVisitId = visitData.name;
-
-        isVisitInCompleted = true;
-
-        descriptionController.text =
-            visitData.description ?? '';
-
-        visitType = visitData.visitTo;
-
-        _filterParties();
-
-        selectedPartyDetails = _findPartyById(
-          visitData.visitor,
-          visitData.visitTo,
-        );
-
-        selectedParty = isComplaintVisit
-            ? selectedPartyDetails?.party
-            : selectedPartyDetails?.partyName ??
-            visitData.visitorsName ??
-            visitData.visitor;
+      final visit = await _visits.getVisit(visitId);
+      if (visit == null || visit.name != visitId) {
+        throw const FormatException('Unable to load this Visit.');
       }
+      if (visit.status != 'In Progress' && visit.status != 'Completed') {
+        throw const FormatException('This Visit is no longer active.');
+      }
+      visitData = visit;
+      activeVisitId = visit.name;
+      isEdit = true;
+      isVisitInCompleted = visit.visitInTime?.isNotEmpty == true;
+      isVisitOutCompleted = visit.status == 'Completed';
+      descriptionController.text = visit.description ?? '';
+      visitType = visit.visitTo;
+      selectedParty = isComplaintVisit
+          ? visit.visitor
+          : visit.visitorsName ?? visit.visitor;
+      if (isComplaintVisit && visit.complaint != null) {
+        selectedPartyDetails = PartyDetails.fromComplaint(visit.complaint!);
+      }
+    } catch (error) {
+      loadError = error.toString();
     } finally {
       setBusy(false);
     }
@@ -180,7 +168,7 @@ class AddVisitViewModel extends BaseViewModel {
 
   // ================= VISIT TYPE & PARTY =================
   void setVisitType(String? type) {
-    if (visitType == type) return;
+    if (referenceLocked || isVisitInCompleted || visitType == type) return;
 
     visitType = type;
     selectedParty = null;
@@ -201,36 +189,23 @@ class AddVisitViewModel extends BaseViewModel {
         ? []
         : allParties
             .where((p) => p.partyType == visitType)
-            .map((p) => (p.partyType == 'Complaint' ? p.party : p.partyName) ?? '')
+            .map((p) =>
+                (p.partyType == 'Complaint' ? p.party : p.partyName) ?? '')
             .toList();
   }
 
-  PartyDetails? _findPartyById(
-      String? partyId,
-      String? partyType,
-      ) {
-    if (partyId == null || partyId.isEmpty) {
-      return null;
-    }
-
-    for (final party in allParties) {
-      if (party.party == partyId &&
-          party.partyType == partyType) {
-        return party;
-      }
-    }
-
-    return null;
-  }
-
   void setParty(String? partyName) {
-    if (partyName == null || partyName.isEmpty) {
+    if (referenceLocked ||
+        isVisitInCompleted ||
+        partyName == null ||
+        partyName.isEmpty) {
       return;
     }
 
     final selected = allParties.firstWhere(
-          (party) =>
-          (party.partyType == 'Complaint' ? party.party : party.partyName) == partyName &&
+      (party) =>
+          (party.partyType == 'Complaint' ? party.party : party.partyName) ==
+              partyName &&
           party.partyType == visitType,
       orElse: () => PartyDetails(
         partyName: partyName,
@@ -256,8 +231,7 @@ class AddVisitViewModel extends BaseViewModel {
       return;
     }
 
-    if (status == null ||
-        !complaintStatusOptions.contains(status)) {
+    if (status == null || !complaintStatusOptions.contains(status)) {
       visitData.complaintStatus = null;
     } else {
       visitData.complaintStatus = status;
@@ -311,123 +285,81 @@ class AddVisitViewModel extends BaseViewModel {
   }
 
   Future<void> saveVisitStep(bool isVisitIn, BuildContext context) async {
+    if (isBusy || isVisitOutCompleted || loadError != null) return;
+    final description = descriptionController.text.trim();
+    if (!isVisitIn && description.isEmpty) {
+      Fluttertoast.showToast(msg: 'Please enter visit description');
+      return;
+    }
+    if (!isVisitIn &&
+        isComplaintVisit &&
+        !complaintStatusOptions.contains(visitData.complaintStatus)) {
+      Fluttertoast.showToast(msg: 'Please select complaint status');
+      return;
+    }
 
-    if (!isVisitIn) {
-      final description =
-      descriptionController.text.trim();
-
-      if (description.isEmpty) {
-        Fluttertoast.showToast(
-          msg: "Please enter visit description",
-        );
-        return;
+    final trackingEnabled = context.read<AppState>().trackingEnabled;
+    setBusy(true);
+    try {
+      if (!isVisitIn &&
+          isComplaintVisit &&
+          visitData.commissioningReportId == null) {
+        final report = await _commissioningReport(context, activeVisitId!);
+        if (report == null || !context.mounted) return;
+        visitData.commissioningReportId = report;
       }
 
-      if (isComplaintVisit) {
-        final complaintStatus =
-        visitData.complaintStatus?.trim();
-
-        if (complaintStatus == null ||
-            !complaintStatusOptions.contains(
-              complaintStatus,
-            )) {
-          Fluttertoast.showToast(
-            msg: "Please select complaint status",
-          );
-          return;
-        }
-      } else {
-        visitData.complaintStatus = null;
-      }
-
-      final ok = await _ensureLocationReadyDirect();
-
-      if (!ok) return;
-
-      final positionFuture = _getBestPositionFast();
-      final pos = await positionFuture;
-
+      if (!await _ensureLocationReadyDirect()) return;
+      final pos = await _getBestPositionFast();
       if (pos == null) {
-        Fluttertoast.showToast(msg: "Unable to get location. Try again.");
+        Fluttertoast.showToast(msg: 'Unable to get location. Try again.');
         return;
       }
-
-      // 🔥 GET GLOBAL VALUE
-      final trackingEnabled =
-          Provider.of<AppState>(context, listen: false).trackingEnabled;
-
-      File? imageFile;
-
-      // 🔥 CONDITION BASED ON BACKEND FLAG
-      if (trackingEnabled) {
+      if (isVisitIn) {
+        await _saveVisitInFast(pos.latitude, pos.longitude);
+        return;
+      }
+      if (trackingEnabled && outImage == null) {
         final photo = await _picker.pickImage(
           source: ImageSource.camera,
           imageQuality: 60,
           maxWidth: 1280,
           maxHeight: 720,
         );
-
         if (photo == null) {
-          Fluttertoast.showToast(msg: "Photo is required");
+          Fluttertoast.showToast(msg: 'Photo is required');
           return;
         }
-
-        // OPTIONAL: Add location label
-        imageFile = await addLocationLabel(
-          File(photo.path),
-          pos.latitude,
-          pos.longitude,
-        );
-      } else {
-        // ❌ No photo required
-        imageFile = null;
+        outImage = await addLocationLabel(
+            File(photo.path), pos.latitude, pos.longitude);
       }
-
-      // 🔥 UPLOAD / SAVE VISIT
-      setBusy(true);
+      if (!context.mounted) return;
       uploading = true;
-      uploadProgress = 0.0;
-      notifyListeners();
-
-      try {
-        await _saveVisitOutUpload(
-          pos.latitude,
-          pos.longitude,
-          imageFile, // can be null
-          context,
-        );
-      } on TimeoutException {
-        Fluttertoast.showToast(msg: "Upload timed out. Please try again.");
-      } finally {
-        uploading = false;
-        setBusy(false);
-        notifyListeners();
-      }
-
-      return;
-    }
-
-    // ✅ VISIT IN (unchanged)
-    setBusy(true);
-    try {
-      final ok = await _ensureLocationReadyDirect();
-      if (!ok) return;
-
-      Position? pos = await Geolocator.getLastKnownPosition();
-      pos ??= await _getCurrentPositionFast();
-
-      if (pos == null) {
-        Fluttertoast.showToast(msg: "Unable to get location. Try again.");
-        return;
-      }
-
-      await _saveVisitInFast(pos.latitude, pos.longitude);
+      uploadProgress = 0;
+      await _saveVisitOutUpload(
+          pos.latitude, pos.longitude, description, context);
+    } catch (error) {
+      Fluttertoast.showToast(msg: error.toString());
     } finally {
+      uploading = false;
       setBusy(false);
     }
   }
 
-  /// ✅ Direct settings flow + permission
+  Future<String?> _commissioningReport(
+      BuildContext context, String visitId) async {
+    final checkout = await _complaints.commissioning(visitId);
+    final report = checkout['submitted_report']?.toString();
+    if (report != null && report.isNotEmpty) return report;
+    if (!context.mounted) return null;
+    return Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) =>
+            CommissioningReportView(visitId: visitId, checkout: checkout),
+      ),
+    );
+  }
+
   Future<bool> _ensureLocationReadyDirect() async {
     final serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
@@ -462,14 +394,18 @@ class AddVisitViewModel extends BaseViewModel {
   Future<Position?> _getCurrentPositionFast() async {
     try {
       return await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.medium,
-        timeLimit: const Duration(seconds: 4),
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 4),
+        ),
       );
     } catch (_) {
       try {
         return await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.low,
-          timeLimit: const Duration(seconds: 3),
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.low,
+            timeLimit: Duration(seconds: 3),
+          ),
         );
       } catch (_) {
         return null;
@@ -484,14 +420,12 @@ class AddVisitViewModel extends BaseViewModel {
       ..visitInLongitude = lng.toString()
       ..visitInAddress = null; // skipped
 
-    final res =
-    await AddVisitServices().addVisit(
+    final res = await _visits.addVisit(
       visitData,
       null,
     );
 
-    if (res["success"] == true) {
-
+    if (res["success"] == true && res["status"] == "In Progress") {
       activeVisitId = res["visitId"];
 
       isVisitInCompleted = true;
@@ -510,42 +444,38 @@ class AddVisitViewModel extends BaseViewModel {
   Future<void> _saveVisitOutUpload(
     double lat,
     double lng,
-    File? imageFile,
+    String description,
     BuildContext context,
   ) async {
-    outImage = imageFile;
-
+    final id = activeVisitId!;
     visitData
+      ..name = id
       ..visitOutTime = DateTime.now().toString()
       ..visitOutLatitude = lat.toString()
       ..visitOutLongitude = lng.toString()
-      ..description = descriptionController.text
-      ..visitOutAddress = null; // skipped
-
-    isVisitOutCompleted = true;
-    notifyListeners();
-
-    visitData.name = activeVisitId;
-
-    final res =
-    await AddVisitServices().addVisit(
+      ..description = description
+      ..visitOutAddress = null;
+    final result = await _visits.addVisit(
       visitData,
       outImage,
       onProgress: (sent, total) {
         if (total <= 0) return;
-
         uploadProgress = sent / total;
-
         notifyListeners();
       },
     );
-
-    if (res["success"] == true) {
-
+    if (result['success'] == true && result['status'] == 'Completed') {
+      isVisitOutCompleted = true;
       activeVisitId = null;
-
-      if (context.mounted) {
-        Navigator.pop(context);
+      Fluttertoast.showToast(msg: 'Visit completed');
+      if (context.mounted) Navigator.pop(context);
+    } else if (result['code'] == AddVisitServices.reportRequired &&
+        context.mounted) {
+      visitData.commissioningReportId = null;
+      visitData.commissioningReportId = await _commissioningReport(context, id);
+      if (visitData.commissioningReportId != null) {
+        Fluttertoast.showToast(
+            msg: 'Report ready. Tap Complete Visit to retry checkout.');
       }
     }
   }
@@ -583,9 +513,21 @@ class PartyDetails {
     this.complaintStatus,
   });
 
+  factory PartyDetails.fromComplaint(Map<String, dynamic> json) => PartyDetails(
+        partyType: 'Complaint',
+        party: json['name']?.toString(),
+        partyName: (json['customer_name'] ?? json['customer'])?.toString(),
+        description: json['complaint_description']?.toString(),
+        product: json['product']?.toString(),
+        serialNo: json['serial_no']?.toString(),
+        warrantyType: json['warranty_type']?.toString(),
+        scheduledVisitDate: json['scheduled_visit_date']?.toString(),
+        complaintStatus: json['status']?.toString(),
+      );
+
   factory PartyDetails.fromJson(
-      Map<String, dynamic> json,
-      ) {
+    Map<String, dynamic> json,
+  ) {
     return PartyDetails(
       partyType: json['party_type']?.toString(),
       party: json['party']?.toString(),
@@ -594,10 +536,8 @@ class PartyDetails {
       product: json['product']?.toString(),
       serialNo: json['serial_no']?.toString(),
       warrantyType: json['warranty_type']?.toString(),
-      scheduledVisitDate:
-      json['scheduled_visit_date']?.toString(),
-      complaintStatus:
-      json['complaint_status']?.toString(),
+      scheduledVisitDate: json['scheduled_visit_date']?.toString(),
+      complaintStatus: json['complaint_status']?.toString(),
     );
   }
 

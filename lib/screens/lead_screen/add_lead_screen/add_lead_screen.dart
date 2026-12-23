@@ -5,7 +5,7 @@ import 'package:geolocation/widgets/text_button.dart';
 import 'package:icons_plus/icons_plus.dart';
 import 'package:stacked/stacked.dart';
 
-import '../../../model/add_lead_model.dart';
+import '../../../widgets/employee_picker.dart';
 import '../../../widgets/customtextfield.dart';
 import '../../../widgets/drop_down.dart';
 
@@ -19,9 +19,9 @@ class AddLeadScreen extends StatefulWidget {
 
 class _AddLeadScreenState extends State<AddLeadScreen> {
   Future<void> _showEmployeePicker(
-      BuildContext context,
-      AddLeadViewModel model,
-      ) async {
+    BuildContext context,
+    AddLeadViewModel model,
+  ) async {
     if (model.isLoadingEmployees) return;
 
     if (model.assignableEmployees.isEmpty) {
@@ -31,213 +31,13 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
       if (!context.mounted || model.assignableEmployees.isEmpty) return;
     }
 
-    final searchController = TextEditingController();
-    final selected = await showModalBottomSheet<LeadAssignableEmployee>(
+    final selected = await showEmployeePicker(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        return DraggableScrollableSheet(
-          initialChildSize: 0.72,
-          minChildSize: 0.45,
-          maxChildSize: 0.92,
-          expand: false,
-          builder: (context, scrollController) {
-            return Container(
-              decoration: BoxDecoration(
-                color: Theme.of(context).scaffoldBackgroundColor,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(22),
-                ),
-              ),
-              child: Column(
-                children: [
-                  const SizedBox(height: 10),
-                  Container(
-                    width: 38,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 8, 8),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Assign Lead',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: () {
-                            FocusScope.of(context).unfocus();
-                            Navigator.of(context).pop();
-                          },
-                          icon: const Icon(Icons.close_rounded),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                    child: TextField(
-                      controller: searchController,
-                      autofocus: true,
-                      decoration: InputDecoration(
-                        hintText: 'Search employee',
-                        prefixIcon: const Icon(Icons.search_rounded),
-                        filled: true,
-                        fillColor: Theme.of(context)
-                            .colorScheme
-                            .surfaceContainerHighest
-                            .withOpacity(.45),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: ValueListenableBuilder<TextEditingValue>(
-                      valueListenable: searchController,
-                      builder: (context, value, _) {
-                        final query = value.text.trim().toLowerCase();
-                        final employees = model.assignableEmployees.where(
-                              (employee) {
-                            if (query.isEmpty) return true;
-                            return employee.employeeName
-                                .toLowerCase()
-                                .contains(query) ||
-                                employee.name.toLowerCase().contains(query) ||
-                                (employee.department ?? '')
-                                    .toLowerCase()
-                                    .contains(query) ||
-                                (employee.designation ?? '')
-                                    .toLowerCase()
-                                    .contains(query);
-                          },
-                        ).toList();
-
-                        if (employees.isEmpty) {
-                          return const Center(
-                            child: Text('No employee found'),
-                          );
-                        }
-
-                        return ListView.separated(
-                          controller: scrollController,
-                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
-                          itemCount: employees.length,
-                          separatorBuilder: (_, __) => const Divider(height: 1),
-                          itemBuilder: (context, index) {
-                            final employee = employees[index];
-                            final selectedEmployee =
-                                model.selectedAssignee?.name == employee.name;
-
-                            return ListTile(
-                              dense: true,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 3,
-                              ),
-                              leading: CircleAvatar(
-                                radius: 20,
-                                backgroundColor: Theme.of(context)
-                                    .colorScheme
-                                    .primary
-                                    .withOpacity(.10),
-                                child: Text(
-                                  _initials(employee.displayName),
-                                  style: TextStyle(
-                                    color: Theme.of(context).colorScheme.primary,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              title: Text(
-                                employee.displayName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              subtitle: Text(
-                                _employeeSubtitle(employee),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              trailing: selectedEmployee
-                                  ? Icon(
-                                Icons.check_circle_rounded,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .primary,
-                              )
-                                  : const Icon(
-                                Icons.chevron_right_rounded,
-                                size: 20,
-                              ),
-                              onTap: () {
-                                FocusScope.of(context).unfocus();
-                                Navigator.of(context).pop(employee);
-                              },
-                            );
-                          },
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+      title: 'Assign Lead',
+      options: model.assignableEmployees,
+      selectedId: model.selectedAssignee?.name,
     );
-
-    if (selected != null && mounted) {
-      model.selectAssignee(selected);
-    }
-
-// Allow the bottom-sheet closing animation to finish before disposal.
-    await Future<void>.delayed(const Duration(milliseconds: 400));
-    searchController.dispose();
-  }
-
-  static String _initials(String value) {
-    final parts = value
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((part) => part.isNotEmpty)
-        .toList();
-    if (parts.isEmpty) return 'E';
-    if (parts.length == 1) return parts.first[0].toUpperCase();
-    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
-  }
-
-  static String _employeeSubtitle(LeadAssignableEmployee employee) {
-    final parts = <String>[
-      if ((employee.designation ?? '').trim().isNotEmpty)
-        employee.designation!.trim(),
-      if ((employee.department ?? '').trim().isNotEmpty)
-        employee.department!.trim(),
-    ];
-    return parts.isEmpty ? employee.name : parts.join(' • ');
+    if (selected != null && mounted) model.selectAssignee(selected);
   }
 
   @override
@@ -450,8 +250,8 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
                             ),
                             const SizedBox(width: 12),
                             if ((model.leadData.source ?? "")
-                                .trim()
-                                .toLowerCase() ==
+                                    .trim()
+                                    .toLowerCase() ==
                                 "existing customer")
                               Expanded(
                                 child: CustomDropdownButton2(
@@ -629,7 +429,7 @@ class _EmployeeAssignmentField extends StatelessWidget {
                   Text(
                     employee == null
                         ? 'Optional • Select one employee'
-                        : _AddLeadScreenState._employeeSubtitle(employee),
+                        : employeeSubtitle(employee),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

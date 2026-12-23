@@ -5,16 +5,14 @@ import 'dart:ui';
 import 'package:dio/dio.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:logger/logger.dart';
-import 'package:provider/provider.dart';
 
 import '../constants.dart';
 import '../model/add_visit_model.dart';
 import '../screens/visit_screens/add_visit/add_visit_viewmodel.dart';
 
-import '../../app_state.dart';
-
 class AddVisitServices {
-  AddVisitServices() {
+  static const reportRequired = 'COMMISSIONING_REPORT_REQUIRED';
+  AddVisitServices({Dio? dio}) : _dio = dio ?? Dio() {
     // Configure Dio once
     _dio.options = BaseOptions(
       connectTimeout: const Duration(seconds: 15),
@@ -24,7 +22,7 @@ class AddVisitServices {
     );
   }
 
-  final Dio _dio = Dio();
+  final Dio _dio;
 
   Future<String> _getBaseUrl() async => await geturl();
   Future<String> _getToken() async => await getTocken();
@@ -69,9 +67,10 @@ class AddVisitServices {
 
       // ✅ Frappe can return 200 with error info in body
       final data = response.data;
-      print("ADD VISIT RESPONSE");
-      print(data);
       if (response.statusCode == 200) {
+        if (_requiresReport(data)) {
+          return {"success": false, "code": reportRequired};
+        }
         if (data is Map<String, dynamic> && data["exc"] != null) {
           Fluttertoast.showToast(
             msg: (data["message"] ?? "Server error").toString(),
@@ -84,8 +83,15 @@ class AddVisitServices {
           };
         }
 
-        final responseData =
-            data["data"] ?? {};
+        final responseData = data is Map ? data["data"] : null;
+        if (responseData is! Map || responseData["name"] == null) {
+          Fluttertoast.showToast(
+              msg: data is Map
+                  ? data["message"]?.toString() ??
+                      "ERP did not confirm the visit."
+                  : "ERP did not confirm the visit.");
+          return {"success": false};
+        }
 
         return {
           "success": true,
@@ -116,6 +122,9 @@ class AddVisitServices {
         "success": false,
       };
     } on DioException catch (e) {
+      if (_requiresReport(e.response?.data)) {
+        return {"success": false, "code": reportRequired};
+      }
       final msg = _extractFrappeError(e) ?? e.message ?? "Something went wrong";
 
       Fluttertoast.showToast(
@@ -141,6 +150,12 @@ class AddVisitServices {
         "success": false,
       };
     }
+  }
+
+  bool _requiresReport(dynamic body) {
+    if (body is! Map) return false;
+    final data = body['data'];
+    return data is Map && data['code'] == reportRequired;
   }
 
   String? _extractFrappeError(DioException e) {
@@ -182,7 +197,6 @@ class AddVisitServices {
     return null;
   }
 
-
   Future<AddVisitModel?> getActiveVisit() async {
     final baseUrl = await _getBaseUrl();
 
@@ -196,8 +210,7 @@ class AddVisitServices {
         ),
       );
 
-      if (response.statusCode == 200 &&
-          response.data["data"] != null) {
+      if (response.statusCode == 200 && response.data["data"] != null) {
         return AddVisitModel.fromJson(
           response.data["data"],
         );
@@ -215,7 +228,7 @@ class AddVisitServices {
     final complaints = <Map<String, dynamic>>[];
     const pageSize = 50;
 
-    for (var start = 0; ; start += pageSize) {
+    for (var start = 0;; start += pageSize) {
       final response = await _dio.get(
         '$baseUrl/api/method/mobile.mobile_env.visit.get_assigned_complaints',
         queryParameters: {'start': start},

@@ -10,6 +10,8 @@ import 'package:flutter/material.dart' as _i38;
 import 'package:flutter/material.dart';
 import 'package:geolocation/model/add_order_model.dart' as _i39;
 import 'package:geolocation/model/addquotation_model.dart' as _i40;
+import 'package:geolocation/screens/visit_screens/complaints/complaint_list_screen.dart'
+    as _complaints;
 import 'package:geolocation/screens/attendence_screen/attendence_view.dart'
     as _i20;
 import 'package:geolocation/screens/change_password/change_password_screen.dart'
@@ -136,6 +138,7 @@ class Routes {
   static const visitScreen = '/visit-screen';
 
   static const addVisitScreen = '/add-visit-screen';
+  static const complaintListScreen = '/complaint-list-screen';
 
   static const updateVisitScreen = '/update-visit-screen';
 
@@ -180,6 +183,7 @@ class Routes {
     updateCustomer,
     visitScreen,
     addVisitScreen,
+    complaintListScreen,
     updateVisitScreen,
     retailerFormView,
     listDeliveryNoteScreen,
@@ -227,6 +231,8 @@ class StackedRouter extends _i1.RouterBase {
     _i1.RouteDef(Routes.updateCustomer, page: _i29.UpdateCustomer),
     _i1.RouteDef(Routes.visitScreen, page: _i30.VisitScreen),
     _i1.RouteDef(Routes.addVisitScreen, page: _i31.AddVisitScreen),
+    _i1.RouteDef(Routes.complaintListScreen,
+        page: _complaints.ComplaintListScreen),
     _i1.RouteDef(Routes.updateVisitScreen, page: _i32.UpdateVisitScreen),
     _i1.RouteDef(Routes.retailerFormView, page: _i33.RetailerFormView),
     _i1.RouteDef(
@@ -496,6 +502,12 @@ class StackedRouter extends _i1.RouterBase {
       );
       return _i38.MaterialPageRoute<dynamic>(
         builder: (context) => _i30.VisitScreen(key: args.key),
+        settings: data,
+      );
+    },
+    _complaints.ComplaintListScreen: (data) {
+      return _i38.MaterialPageRoute<dynamic>(
+        builder: (_) => const _complaints.ComplaintListScreen(),
         settings: data,
       );
     },
